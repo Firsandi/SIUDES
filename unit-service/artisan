@@ -1,0 +1,24 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$command = $argv[1] ?? '';
+
+switch ($command) {
+    case 'migrate':
+        require_once __DIR__ . '/database/migrate.php';
+        runMigrations();
+        echo "Migrations completed successfully for db_siudes_unit.\n";
+        exit(0);
+
+    case 'db:seed':
+        require_once __DIR__ . '/database/seed.php';
+        runSeeders();
+        echo "Seeders completed successfully for db_siudes_unit.\n";
+        exit(0);
+
+    default:
+        fwrite(STDERR, "Usage: php artisan [migrate|db:seed]\n");
+        exit(1);
+}
