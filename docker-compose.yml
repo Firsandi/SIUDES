@@ -55,7 +55,7 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-siudes}
       RABBITMQ_PASS: ${RABBITMQ_PASS:-siudes123}
     ports:
-      - "8000:8000"
+      - "${UNIT_PORT:-8002}:8000"
     volumes:
       - ./unit-service:/var/www/html
     depends_on:
