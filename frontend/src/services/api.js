@@ -79,3 +79,34 @@ export function postUnitUsage({ customer_code, unit_type, usage_amount }) {
     body: { customer_code, unit_type, usage_amount },
   })
 }
+
+export function getFinanceInvoices(status = 'ALL') {
+  const normalized = String(status || 'ALL').trim().toUpperCase()
+  const query =
+    normalized && normalized !== 'ALL'
+      ? `?status=${encodeURIComponent(normalized)}`
+      : ''
+  return apiRequest(`/finance/invoices${query}`, { method: 'GET' })
+}
+
+export function payFinanceInvoice(invoiceCode) {
+  return apiRequest(`/finance/invoices/${encodeURIComponent(invoiceCode)}/pay`, {
+    method: 'POST',
+  })
+}
+
+export function getFinanceSummary() {
+  return apiRequest('/finance/summary', { method: 'GET' })
+}
+
+/**
+ * Open a Server-Sent Events connection to /api/finance/stream.
+ * Browser EventSource cannot send custom headers, so we pass ?role= fallback
+ * supported by finance-service's require_roles_header_or_query dependency.
+ */
+export function createFinanceEventSource(role) {
+  const { activeRole } = useRole()
+  const effectiveRole = role || activeRole.value
+  const url = `${BASE_URL}/finance/stream?role=${encodeURIComponent(effectiveRole)}`
+  return new EventSource(url)
+}

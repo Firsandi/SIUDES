@@ -2,21 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { getUnitMaster, postUnitUsage } from '../services/api'
 
-const MOCK_MASTER = {
-  tariffs: [
-    { unit_type: 'AIR', unit_name: 'Air Bersih', tariff_rate: 2500, unit_measure: 'm3' },
-    { unit_type: 'SAMPAH', unit_name: 'Pengelolaan Sampah', tariff_rate: 15000, unit_measure: 'bulan' },
-    { unit_type: 'ALSINTAN', unit_name: 'Sewa Alsintan', tariff_rate: 50000, unit_measure: 'jam' },
-  ],
-  customers: [
-    { customer_code: 'PLG-001', name: 'Budi Santoso', address: 'Dusun Krajan RT 01' },
-    { customer_code: 'PLG-002', name: 'Siti Aminah', address: 'Dusun Krajan RT 02' },
-    { customer_code: 'PLG-003', name: 'Ahmad Fauzi', address: 'Dusun Timur RT 01' },
-    { customer_code: 'PLG-004', name: 'Dewi Lestari', address: 'Dusun Barat RT 03' },
-    { customer_code: 'PLG-005', name: 'Rudi Hartono', address: 'Dusun Selatan RT 02' },
-  ],
-}
-
 const UNIT_STYLES = {
   AIR: { bg: 'bg-air', text: 'text-white', label: 'Air Bersih' },
   SAMPAH: { bg: 'bg-sampah', text: 'text-white', label: 'Sampah' },
@@ -24,7 +9,7 @@ const UNIT_STYLES = {
 }
 
 const loadingMaster = ref(true)
-const usingMock = ref(false)
+const masterError = ref(null)
 const tariffs = ref([])
 const customers = ref([])
 
@@ -61,19 +46,37 @@ function formatRupiah(value) {
   }).format(Number(value || 0))
 }
 
+const masterReady = computed(
+  () => !loadingMaster.value && !masterError.value && tariffs.value.length > 0 && customers.value.length > 0
+)
+
 async function loadMasterData() {
   loadingMaster.value = true
+  masterError.value = null
   try {
     const data = await getUnitMaster()
-    tariffs.value = data?.tariffs?.length ? data.tariffs : MOCK_MASTER.tariffs
-    customers.value = data?.customers?.length ? data.customers : MOCK_MASTER.customers
-    usingMock.value = false
-  } catch {
-    tariffs.value = MOCK_MASTER.tariffs
-    customers.value = MOCK_MASTER.customers
-    usingMock.value = true
+    tariffs.value = Array.isArray(data?.tariffs) ? data.tariffs : []
+    customers.value = Array.isArray(data?.customers) ? data.customers : []
+
+    if (!tariffs.value.length || !customers.value.length) {
+      masterError.value = {
+        code: 'EMPTY_MASTER',
+        message: 'Data master pelanggan atau tarif dari unit-service masih kosong.',
+      }
+    }
+  } catch (err) {
+    tariffs.value = []
+    customers.value = []
+    masterError.value = {
+      code: err.code || 'API_ERROR',
+      message: err.message || 'Gagal memuat data master dari GET /api/unit/master.',
+    }
   } finally {
-    if (!selectedCustomer.value && customers.value.length) {
+    if (
+      (!selectedCustomer.value ||
+        !customers.value.some((c) => c.customer_code === selectedCustomer.value)) &&
+      customers.value.length
+    ) {
       selectedCustomer.value = customers.value[0].customer_code
     }
     if (!tariffs.value.some((t) => t.unit_type === selectedUnit.value) && tariffs.value.length) {
@@ -161,12 +164,20 @@ onMounted(loadMasterData)
           <span
             class="rounded-full px-2.5 py-1 text-[11px] font-medium"
             :class="
-              usingMock
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-emerald-100 text-emerald-800'
+              masterError
+                ? 'bg-red-100 text-red-800'
+                : loadingMaster
+                  ? 'bg-frame text-muted'
+                  : 'bg-emerald-100 text-emerald-800'
             "
           >
-            {{ usingMock ? 'Master: Mock Fallback' : 'Master: API Terhubung' }}
+            {{
+              masterError
+                ? 'Master: Gagal Terhubung'
+                : loadingMaster
+                  ? 'Master: Memuat...'
+                  : 'Master: API Terhubung'
+            }}
           </span>
         </div>
         <button
@@ -176,6 +187,27 @@ onMounted(loadMasterData)
           @click="loadMasterData"
         >
           {{ loadingMaster ? 'Memuat...' : 'Muat Ulang Master' }}
+        </button>
+      </div>
+
+      <!-- ERROR MASTER DATA -->
+      <div
+        v-if="masterError"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800"
+      >
+        <div>
+          <div class="font-semibold">
+            Gagal memuat master unit ({{ masterError.code }})
+          </div>
+          <div class="mt-0.5">{{ masterError.message }}</div>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-red-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-red-800"
+          :disabled="loadingMaster"
+          @click="loadMasterData"
+        >
+          Coba Lagi
         </button>
       </div>
 
@@ -282,7 +314,7 @@ onMounted(loadMasterData)
           <button
             type="submit"
             class="btn-black inline-flex items-center gap-2 disabled:opacity-50"
-            :disabled="submitting || loadingMaster"
+            :disabled="submitting || !masterReady"
           >
             <span>{{ submitting ? 'Mengirim Event...' : 'Catat & Kirim Event' }}</span>
           </button>
